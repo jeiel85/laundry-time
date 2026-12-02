@@ -46,8 +46,8 @@ body[data-theme]:not([data-theme="laundry"]) .scene { cursor: default; }
 .scene-section { min-width: 0; }
 .scene { height: min(65vh, 610px); min-height: 410px; width: calc(100% + 70px); margin-left: -35px; position: relative; cursor: pointer; }
 .scene::before { content: ''; width: 70%; height: 66%; position: absolute; top: 14%; left: 15%; background: #f6dfc5; border-radius: 50%; filter: blur(45px); opacity: .35; pointer-events: none; }
-.scene canvas { position: relative; width: 100%; height: 100%; z-index: 1; }
-.scene-loader { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; text-align: center; font-size: 13px; color: var(--muted); padding: 50px; }
+.scene canvas { display: block; position: relative; width: 100%; height: 100%; z-index: 1; }
+.scene-loader { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; text-align: center; font-size: 13px; color: var(--muted); padding: 50px; }
 .loader-drum { display: block; border: 4px solid #f0d5bf; border-top-color: var(--coral); width: 42px; height: 42px; border-radius: 50%; animation: spin 1.5s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .timer-section { text-align: center; max-width: 310px; width: 100%; justify-self: center; }

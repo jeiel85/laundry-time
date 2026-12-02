@@ -35,6 +35,18 @@ function pwaServiceWorkerPlugin() {
   };
 }
 
+// Three.js only loads with the 3D scene (see src/scene-host.js). Its core and WebGL renderer
+// go into separate chunks so each stays under Vite's 500 kB warning and downloads in parallel.
+function threeChunks(id) {
+  if (!id.includes('/node_modules/three/')) return undefined;
+  return id.includes('/three/build/three.core.') ? 'three-core' : 'three-renderer';
+}
+
 export default defineConfig({
   plugins: [pwaServiceWorkerPlugin()],
+  build: {
+    rollupOptions: {
+      output: { manualChunks: threeChunks },
+    },
+  },
 });
