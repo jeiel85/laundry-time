@@ -1,5 +1,5 @@
 import './style.css';
-import { createLaundryScene } from './scene.js';
+import { hostScene } from './scene-host.js';
 import { LaundryAudio } from './audio.js';
 import { createInstallController, registerServiceWorker } from './pwa.js';
 import { DEFAULT_SETTINGS, STORAGE_KEY, createState, formatTime, localDay, restoreState, startTimer, pauseTimer, updateTimer, selectMode } from './timer.js';
@@ -68,7 +68,7 @@ document.querySelector('#app').innerHTML = `
     </div>
     <div class="laundry-layout">
       <section class="scene-section" aria-label="토마토 친구들이 있는 작은 3D 세탁기">
-        <div id="scene" class="scene"><div class="scene-loader" id="scene-loader"><span class="loader-drum"></span>${themes[theme].name} 여는 중…</div></div>
+        <div id="scene" class="scene"></div>
         <p class="scene-caption"></p>
       </section>
       <section class="timer-section" aria-label="뽀모도로 타이머">
@@ -140,6 +140,31 @@ function finished(mode) {
   toast(mode === 'focus' ? '띵! 집중 완료. 이제 잠깐 쉬어가요.' : '충전 완료! 다시 천천히 시작해볼까요?');
   save();
 }
+// The 3D scene arrives in a separate chunk; until then (or if it never does) this message stands in for it.
+const sceneMessages = {
+  'load-failed': '3D 풍경을 불러오지 못했어요. 네트워크를 확인하고 새로고침해 주세요. 타이머는 그대로 사용할 수 있어요.',
+  unsupported: '3D 화면을 열 수 없어요. 브라우저의 하드웨어 가속을 확인해 주세요. 타이머는 그대로 사용할 수 있어요.',
+  lost: '3D 화면 연결이 끊어졌어요. 새로고침하면 다시 볼 수 있어요. 타이머는 그대로 사용할 수 있어요.',
+};
+let sceneStatus = 'loading';
+let sceneMessage = '';
+function renderSceneStatus() {
+  const busy = sceneStatus === 'loading' || sceneStatus === 'restoring';
+  const message = busy ? `${themes[theme].name} ${sceneStatus === 'restoring' ? '다시 ' : ''}여는 중…` : sceneMessages[sceneStatus] || '';
+  if (message === sceneMessage) return;
+  sceneMessage = message;
+  let loader = $('#scene-loader');
+  if (!message) { loader?.remove(); return; }
+  if (!loader) {
+    loader = document.createElement('div');
+    loader.className = 'scene-loader';
+    loader.id = 'scene-loader';
+    $('#scene').append(loader);
+  }
+  const drum = document.createElement('span');
+  drum.className = 'loader-drum';
+  loader.replaceChildren(...(busy ? [drum] : []), message);
+}
 function render() {
   const zen = state.mode === 'zen';
   const display = zen ? 'slow' : formatTime(state.remaining);
@@ -163,6 +188,7 @@ function render() {
   $('.sound-button').setAttribute('aria-pressed', String(audio.enabled));
   audio.setTheme(theme);
   audio.setRunning(state.running || zen);
+  renderSceneStatus();
 }
 
 document.querySelectorAll('button[data-theme]').forEach(button => button.addEventListener('click', () => {
@@ -227,20 +253,23 @@ document.addEventListener('keydown', event => {
   if (dialog.open || /INPUT|TEXTAREA|BUTTON|SELECT|A/.test(event.target.tagName) || event.target.isContentEditable) return;
   if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) toggleTimer(); }
 });
-let scene;
-try {
-  scene = createLaundryScene($('#scene'), () => ({
-    ...state, theme, motion: settings.motion, display: formatTime(state.remaining),
-    progress: state.mode === 'zen' ? null : Math.max(0, Math.min(1, 1 - state.remaining / (settings[state.mode] * 60))),
-  }), () => {
-    toast('앗, 간지러워요! 조금만 더 돌고 올게요.');
-  });
-  $('#scene-loader').remove();
-} catch (error) {
-  console.error('3D scene initialization failed:', error);
-  $('#scene-loader').textContent = '3D 화면을 열 수 없어요. 브라우저의 하드웨어 가속을 확인해 주세요. 타이머는 그대로 사용할 수 있어요.';
-}
-$('#scene').addEventListener('scene-error', event => toast(event.detail));
+const sceneHost = hostScene({
+  async load() {
+    const { createLaundryScene } = await import('./scene.js');
+    return canvas => createLaundryScene($('#scene'), () => ({
+      ...state, theme, motion: settings.motion, display: formatTime(state.remaining),
+      progress: state.mode === 'zen' ? null : Math.max(0, Math.min(1, 1 - state.remaining / (settings[state.mode] * 60))),
+    }), () => {
+      toast('앗, 간지러워요! 조금만 더 돌고 올게요.');
+    }, canvas);
+  },
+  onStatus(status, error) {
+    if (status === 'load-failed') console.error('3D scene failed to load:', error);
+    if (status === 'unsupported') console.error('3D scene initialization failed:', error);
+    sceneStatus = status;
+    renderSceneStatus();
+  },
+});
 const interval = setInterval(() => {
   if (state.day !== localDay()) {
     state.day = localDay(); state.sessions = 0; state.focusSeconds = 0; save();
@@ -251,5 +280,5 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { finished(updateTimer(state, settings)); render(); }
 });
 window.addEventListener('pagehide', save);
-if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(interval); installController.dispose(); scene?.dispose(); audio.context?.close(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(interval); installController.dispose(); sceneHost.dispose(); audio.context?.close(); });
 render(); save(); finished(completedOnRestore);

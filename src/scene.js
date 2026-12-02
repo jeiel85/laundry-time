@@ -10,10 +10,11 @@ import { createRainWorld } from './rain-world.js';
 
 const colors = { cream: 0xffefd7, coral: 0xef806a, red: 0xef5942, green: 0x77905b, dark: 0x563a31, towel: 0xf3b2a0 };
 
-export function createLaundryScene(container, readState, onPoke) {
+// Pass the canvas of a previous instance to rebuild on it after its WebGL context was restored.
+export function createLaundryScene(container, readState, onPoke, canvas = document.createElement('canvas')) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
   renderer.localClippingEnabled = true;
@@ -21,7 +22,7 @@ export function createLaundryScene(container, readState, onPoke) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.setClearColor(0x000000, 0);
-  container.prepend(renderer.domElement);
+  if (!canvas.isConnected) container.prepend(canvas);
   renderer.domElement.setAttribute('aria-hidden', 'true');
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
@@ -351,11 +352,10 @@ export function createLaundryScene(container, readState, onPoke) {
   document.addEventListener('visibilitychange', visibility);
   resize();
   frame = requestAnimationFrame(animate);
-  renderer.domElement.addEventListener('webglcontextlost', event => {
-    event.preventDefault();
-    container.dispatchEvent(new CustomEvent('scene-error', { detail: '3D 화면 연결이 끊어졌어요. 페이지를 새로고침해 주세요.' }));
-  });
+  // scene-host.js watches this canvas for WebGL context loss and rebuilds the scene on it once restored.
+  // dispose() leaves the canvas in place for that; the host removes it when the scene goes away for good.
   return {
+    canvas,
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
